@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#0b0b16">
+  <title>DayPulseAI — Plan with your energy</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #0b0b16;
+      --panel: #141422;
+      --panel-2: #19192b;
+      --panel-3: #202038;
+      --text: #f5f3ff;
+      --muted: #9c9bb4;
+      --muted-2: #73728b;
+      --purple: #a78bfa;
+      --purple-2: #7657ee;
+      --blue: #70a5ff;
+      --green: #64dbb0;
+      --yellow: #ffc96c;
+      --red: #ff829c;
+      --line: rgba(255,255,255,.085);
+      --radius: 22px;
+      --shadow: 0 22px 65px rgba(0,0,0,.3);
+    }
+
+    * { box-sizing: border-box; }
+    html { min-height: 100%; background: var(--bg); }
+    body {
+      margin: 0;
+      min-height: 100vh;
+      color: var(--text);
+      background:
+        radial-gradient(ellipse at 70% -10%, rgba(108,79,220,.19), transparent 42%),
+        radial-gradient(ellipse at -10% 55%, rgba(50,91,170,.08), transparent 38%),
+        var(--bg);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+    button, input, select { font: inherit; }
+    button { color: inherit; }
+    button:focus-visible, input:focus-visible, select:focus-visible {
+      outline: 2px solid var(--purple);
+      outline-offset: 3px;
+    }
+    .app-shell { width: min(100%, 520px); min-height: 100vh; margin: 0 auto; position: relative; }
+    .topbar {
+      position: sticky; top: 0; z-index: 5; padding: 18px 22px 12px;
+      display: flex; align-items: center; justify-content: space-between;
+      background: linear-gradient(180deg, rgba(11,11,22,.97), rgba(11,11,22,.84));
+      backdrop-filter: blur(16px);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; font-weight: 750; letter-spacing: -.4px; }
+    .brand-mark {
+      width: 34px; height: 34px; display: grid; place-items: center; border-radius: 12px;
+      background: linear-gradient(145deg, #ae8bff, #526ff3); box-shadow: 0 6px 22px #7657ee44;
+      font-size: 17px;
+    }
+    .brand small { display: block; color: var(--muted); font-weight: 500; font-size: 10px; letter-spacing: .2px; margin-top: 1px; }
+    .icon-button {
+      width: 40px; height: 40px; border: 1px solid var(--line); background: #ffffff08;
+      border-radius: 14px; cursor: pointer; display: grid; place-items: center; font-size: 17px;
+      transition: .2s ease;
+    }
+    .icon-button:hover, .nav-item:hover { background: #ffffff12; transform: translateY(-1px); }
+    main { padding: 10px 20px 112px; }
+    .screen { animation: rise .28s ease both; }
+    @keyframes rise { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .eyebrow { color: var(--purple); font-size: 11px; font-weight: 750; letter-spacing: 1.4px; text-transform: uppercase; }
+    h1 { font-size: clamp(27px, 7vw, 35px); letter-spacing: -1.3px; line-height: 1.12; margin: 8px 0 9px; }
+    h2 { font-size: 21px; letter-spacing: -.55px; margin: 0; }
+    h3 { font-size: 15px; margin: 0; letter-spacing: -.2px; }
+    p { color: var(--muted); line-height: 1.55; }
+    .subhead { margin: 0; font-size: 14px; }
+    .section-heading { display: flex; justify-content: space-between; align-items: center; margin: 25px 0 13px; }
+    .text-button { color: #b8a5ff; background: none; border: 0; padding: 6px 0; cursor: pointer; font-size: 12px; font-weight: 700; }
+    .card {
+      background: linear-gradient(145deg, rgba(26,26,44,.96), rgba(19,19,33,.98));
+      border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow);
+    }
+    .hero-card {
+      overflow: hidden; position: relative; padding: 21px; margin-top: 19px;
+      background: linear-gradient(125deg, #32265e 0%, #272451 48%, #1c2749 100%);
+      border: 1px solid #ffffff15; border-radius: 25px; box-shadow: 0 18px 50px #100c2b88;
+    }
+    .hero-card:after {
+      content: ""; position: absolute; width: 190px; height: 190px; right: -58px; top: -88px;
+      border-radius: 50%; background: #a78bfa20; filter: blur(4px);
+    }
+    .hero-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; position: relative; z-index: 1; }
+    .hero-card .eyebrow { color: #d3c4ff; }
+    .hero-card h2 { margin-top: 7px; font-size: 18px; }
+    .hero-card p { color: #d0cce6; font-size: 12px; margin: 6px 0 0; max-width: 230px; }
+    .score-ring {
+      width: 88px; height: 88px; flex: 0 0 88px; border-radius: 50%; padding: 5px;
+      background: conic-gradient(#bba2ff var(--progress, 78%), #ffffff20 0);
+    }
+    .score-inner { height: 100%; width: 100%; border-radius: inherit; background: #302854; display: grid; place-content: center; text-align: center; }
+    .score-number { font-size: 25px; line-height: 1; font-weight: 800; letter-spacing: -1px; }
+    .score-label { font-size: 9px; color: #d3c4ff; margin-top: 4px; }
+    .hero-footer { display: flex; gap: 8px; position: relative; z-index: 1; margin-top: 17px; }
+    .pill { font-size: 10px; padding: 7px 10px; border-radius: 99px; color: #eee9ff; background: #ffffff16; }
+    .pill strong { color: white; }
+    .quick-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+    .quick-action {
+      min-height: 88px; background: #ffffff07; border: 1px solid var(--line); border-radius: 18px;
+      padding: 13px 10px; text-align: left; cursor: pointer; transition: .2s ease;
+    }
+    .quick-action:hover { transform: translateY(-2px); background: #ffffff0d; border-color: #a78bfa55; }
+    .quick-icon { display: block; font-size: 19px; margin-bottom: 10px; }
+    .quick-action strong { font-size: 11px; display: block; }
+    .quick-action small { color: var(--muted); font-size: 9px; display: block; margin-top: 3px; }
+    .schedule { padding: 5px 15px; }
+    .activity-row { display: grid; grid-template-columns: 44px 12px 1fr auto; gap: 10px; align-items: center; padding: 13px 0; border-bottom: 1px solid var(--line); }
+    .activity-row:last-child { border-bottom: 0; }
+    .activity-time { color: var(--muted); font-size: 10px; font-weight: 700; }
+    .activity-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--purple); box-shadow: 0 0 12px currentColor; }
+    .activity-info strong { display: block; font-size: 12px; }
+    .activity-info small { display: block; color: var(--muted); margin-top: 3px; font-size: 10px; }
+    .activity-tag { color: #c9bcff; background: #a78bfa18; border-radius: 8px; padding: 5px 7px; font-size: 9px; white-space: nowrap; }
+    .empty-state { text-align: center; padding: 24px 12px; }
+    .empty-state span { font-size: 28px; }
+    .empty-state p { font-size: 12px; margin: 8px 0 0; }
+    .nav-wrap { position: fixed; z-index: 10; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 520px); padding: 10px 14px max(14px, env(safe-area-inset-bottom)); background: linear-gradient(180deg, #0b0b1600, #0b0b16ed 22%); }
+    .bottom-nav { display: grid; grid-template-columns: repeat(5, 1fr); background: #171726ed; border: 1px solid #ffffff12; border-radius: 21px; padding: 7px; box-shadow: 0 15px 40px #0007; backdrop-filter: blur(18px); }
+    .nav-item { border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: 15px; min-height: 54px; display: grid; align-content: center; justify-items: center; gap: 4px; font-size: 9px; transition: .2s; }
+    .nav-item .nav-icon { font-size: 17px; line-height: 1; }
+    .nav-item.active { color: #d2c4ff; background: #a78bfa19; }
+    .nav-add .nav-icon { background: linear-gradient(140deg, #a78bfa, #627cff); color: white; height: 30px; width: 34px; border-radius: 11px; display: grid; place-items: center; font-size: 20px; margin-top: -5px; box-shadow: 0 5px 16px #7657ee55; }
+    .back-row { display: flex; align-items: center; gap: 13px; margin: 3px 0 18px; }
+    .back-row h1 { font-size: 26px; margin: 0; }
+    .form-card { padding: 19px; margin-top: 17px; }
+    .field { margin-bottom: 17px; }
+    .field:last-child { margin-bottom: 0; }
+    label, .field-label { display: block; color: #d9d7e8; font-size: 11px; font-weight: 700; margin-bottom: 8px; }
+    input, select {
+      width: 100%; color: var(--text); background: #0f0f1c; border: 1px solid #ffffff14;
+      padding: 13px 13px; border-radius: 13px; font-size: 13px;
+    }
+    input::placeholder { color: #65647b; }
+    select option { background: #171726; }
+    .field-hint { color: var(--muted-2); font-size: 10px; margin-top: 7px; }
+    .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+    .choice-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+    .choice {
+      border: 1px solid #ffffff16; background: #ffffff06; border-radius: 99px; padding: 9px 12px;
+      color: #c1bfd0; font-size: 11px; cursor: pointer; transition: .2s;
+    }
+    .choice.selected { background: #a78bfa20; color: #e2d9ff; border-color: #a78bfa88; }
+    .primary-button, .secondary-button, .danger-button {
+      border: 0; border-radius: 14px; padding: 14px 16px; cursor: pointer; font-weight: 750; font-size: 12px; transition: .2s;
+    }
+    .primary-button { width: 100%; color: white; background: linear-gradient(110deg, #8e6bf1, #557ff0); box-shadow: 0 9px 23px #7059df35; }
+    .primary-button:hover { filter: brightness(1.1); transform: translateY(-1px); }
+    .secondary-button { color: #d9d2fa; background: #a78bfa19; border: 1px solid #a78bfa35; }
+    .secondary-button:hover { background: #a78bfa2b; }
+    .danger-button { color: #ffafbd; background: #ff829c17; border: 1px solid #ff829c38; }
+    .button-row { display: flex; gap: 10px; margin-top: 17px; }
+    .button-row > * { flex: 1; }
+    .forecast-card { padding: 16px 14px 12px; margin-top: 17px; }
+    .chart-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+    .chart-top p { font-size: 10px; margin: 5px 0 0; }
+    .legend { display: flex; gap: 9px; flex-wrap: wrap; margin: 12px 2px 3px; }
+    .legend span { display: flex; align-items: center; gap: 5px; color: var(--muted); font-size: 9px; }
+    .legend i { width: 7px; height: 7px; border-radius: 50%; }
+    .chart { width: 100%; overflow: visible; display: block; margin-top: 8px; }
+    .chart .grid-line { stroke: #ffffff12; stroke-dasharray: 3 5; }
+    .chart .chart-area { fill: url(#areaFill); }
+    .chart .chart-line { fill: none; stroke: #b59aff; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+    .chart .chart-point { cursor: pointer; stroke: #171528; stroke-width: 2; transition: r .15s; }
+    .chart .chart-point:hover { r: 7; }
+    .chart text { fill: #89879f; font-size: 9px; font-family: inherit; }
+    .chart text.axis-label { fill: #aaa8bd; }
+    .chart-tooltip { min-height: 38px; padding: 10px 12px; background: #ffffff08; border: 1px solid var(--line); border-radius: 12px; color: #c4c1d5; font-size: 10px; margin-top: 3px; }
+    .day-picker { display: flex; gap: 7px; overflow-x: auto; padding: 2px 0 5px; scrollbar-width: none; }
+    .day-picker::-webkit-scrollbar { display: none; }
+    .day-button { border: 1px solid var(--line); background: #ffffff06; color: var(--muted); border-radius: 12px; min-width: 48px; padding: 8px 6px; cursor: pointer; font-size: 9px; }
+    .day-button strong { display: block; color: inherit; font-size: 12px; margin-top: 3px; }
+    .day-button.active { color: #e4dcff; background: #a78bfa20; border-color: #a78bfa77; }
+    .insight-note { display: flex; gap: 11px; padding: 14px; margin-top: 12px; align-items: flex-start; }
+    .insight-note .note-icon { font-size: 18px; }
+    .insight-note p { font-size: 11px; margin: 0; }
+    .recommendation { padding: 16px; margin-top: 11px; }
+    .rec-top { display: flex; justify-content: space-between; gap: 12px; align-items: flex-start; }
+    .rec-title { display: flex; gap: 11px; align-items: center; }
+    .rec-icon { width: 40px; height: 40px; border-radius: 13px; background: #a78bfa19; display: grid; place-items: center; font-size: 19px; }
+    .rec-title p { font-size: 10px; margin: 4px 0 0; }
+    .match { color: var(--green); font-size: 9px; font-weight: 750; background: #64dbb018; padding: 6px 8px; border-radius: 99px; white-space: nowrap; }
+    .reason { margin: 13px 0; padding: 10px 11px; background: #ffffff06; border-radius: 12px; color: #b9b6cb; font-size: 10px; line-height: 1.5; }
+    .rec-actions { display: flex; gap: 8px; }
+    .rec-actions button { padding: 10px; font-size: 10px; flex: 1; }
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+    .stat-card { padding: 15px; }
+    .stat-card small { color: var(--muted); font-size: 10px; }
+    .stat-card strong { display: block; font-size: 22px; margin-top: 7px; letter-spacing: -.7px; }
+    .stat-card span { color: var(--green); font-size: 9px; display: block; margin-top: 4px; }
+    .bar-chart { height: 120px; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 12px 3px 0; }
+    .bar-item { flex: 1; text-align: center; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 7px; }
+    .bar { width: min(22px, 70%); margin: 0 auto; min-height: 8px; border-radius: 7px 7px 3px 3px; background: linear-gradient(180deg,#b79aff,#6279f0); position: relative; }
+    .bar-item small { color: var(--muted); font-size: 9px; }
+    .profile-head { display: flex; align-items: center; gap: 13px; margin: 15px 0 20px; }
+    .avatar { width: 54px; height: 54px; display: grid; place-items: center; border-radius: 18px; background: linear-gradient(145deg,#a78bfa,#5679ed); font-size: 25px; }
+    .profile-head p { font-size: 11px; margin: 4px 0 0; }
+    .toast {
+      position: fixed; z-index: 20; bottom: 95px; left: 50%; transform: translate(-50%, 12px);
+      max-width: calc(100vw - 36px); border: 1px solid #ffffff1a; background: #27263a; color: #f4f0ff;
+      padding: 12px 16px; border-radius: 14px; font-size: 11px; box-shadow: 0 12px 40px #0008;
+      opacity: 0; pointer-events: none; transition: .22s; text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .welcome { padding-top: 20px; }
+    .welcome-visual {
+      position: relative; height: 190px; margin: 22px 0 23px; border-radius: 25px; overflow: hidden;
+      background: radial-gradient(circle at 50% 50%, #785ce866, transparent 38%), linear-gradient(145deg,#201b3d,#172442);
+      border: 1px solid #ffffff13; display: grid; place-items: center;
+    }
+    .orbit { position: absolute; width: 145px; height: 145px; border: 1px solid #c5b4ff38; border-radius: 50%; animation: spin 24s linear infinite; }
+    .orbit:before, .orbit:after { content: ""; position: absolute; border-radius: 50%; width: 8px; height: 8px; background: #bda8ff; box-shadow: 0 0 18px #bda8ff; }
+    .orbit:before { top: 16px; left: 20px; }
+    .orbit:after { bottom: 18px; right: 12px; background: #72a8ff; }
+    .orbit.two { width: 105px; height: 105px; border-color: #8ab3ff33; animation-direction: reverse; animation-duration: 18s; }
+    .orbit.two:before { background: #75a5ff; top: 0; left: 48px; }
+    .pulse-core { width: 65px; height: 65px; border-radius: 22px; display: grid; place-items: center; font-size: 30px; background: linear-gradient(145deg,#a88bff,#5979ef); box-shadow: 0 0 50px #8f70ff66; z-index: 1; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .welcome-points { display: grid; gap: 10px; margin: 17px 0 22px; }
+    .welcome-point { display: flex; align-items: center; gap: 11px; color: #d4d1e4; font-size: 11px; }
+    .welcome-point span { width: 26px; height: 26px; background: #a78bfa18; border-radius: 9px; display: grid; place-items: center; }
+    .muted-small { color: var(--muted); font-size: 10px; text-align: center; margin-top: 12px; }
+    .inline-status { color: var(--green); font-size: 10px; font-weight: 700; }
+    @media (min-width: 700px) {
+      body { padding: 20px 0; }
+      .app-shell { min-height: calc(100vh - 40px); border: 1px solid #ffffff0b; border-radius: 30px; overflow: hidden; box-shadow: 0 25px 90px #0007; }
+      .nav-wrap { bottom: 20px; }
+      .toast { bottom: 110px; }
+    }
+    @media (max-width: 360px) {
+      main { padding-left: 15px; padding-right: 15px; }
+      .topbar { padding-left: 16px; padding-right: 16px; }
+      .hero-card { padding: 17px; }
+      .score-ring { width: 77px; height: 77px; flex-basis: 77px; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">✦</div>
+        <div>DayPulse<small>YOUR DAY, IN RHYTHM</small></div>
+      </div>
+      <button class="icon-button" id="headerProfile" aria-label="Open profile">☻</button>
+    </header>
+    <main id="app"></main>
+    <div class="nav-wrap" id="navWrap">
+      <nav class="bottom-nav" aria-label="Main navigation">
+        <button class="nav-item" data-go="home"><span class="nav-icon">⌂</span>Home</button>
+        <button class="nav-item" data-go="forecast"><span class="nav-icon">◒</span>Forecast</button>
+        <button class="nav-item nav-add" data-go="add"><span class="nav-icon">＋</span>Add</button>
+        <button class="nav-item" data-go="recommendations"><span class="nav-icon">✧</span>For you</button>
+        <button class="nav-item" data-go="profile"><span class="nav-icon">◉</span>Profile</button>
+      </nav>
+    </div>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  </div>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = "daypulseai-demo-v1";
+      const categories = ["Study", "Work", "Exercise", "Rest", "Personal"];
+      const goals = ["Focus more", "Feel balanced", "Move regularly", "Sleep better"];
+      const types = ["📚 Study", "💻 Deep work", "🏃 Exercise", "🌿 Rest", "🎨 Creative"];
+      const defaultState = {
+        onboarded: false,
+        name: "Alex",
+        goals: ["Focus more", "Feel balanced"],
+        sleepStart: "23:00",
+        sleepEnd: "07:00",
+        preferred: ["Study", "Deep work", "Exercise"],
+        activities: [
+          { id: "a1", name: "Morning reset", category: "Rest", duration: 20, priority: "Low", time: "07:30", custom: false },
+          { id: "a2", name: "Deep work session", category: "Work", duration: 90, priority: "High", time: "09:00", custom: false },
+          { id: "a3", name: "Lunch & recharge", category: "Rest", duration: 45, priority: "Medium", time: "12:30", custom: false },
+          { id: "a4", name: "Study sprint", category: "Study", duration: 60, priority: "High", time: "14:00", custom: false },
+          { id: "a5", name: "Evening movement", category: "Exercise", duration: 35, priority: "Medium", time: "17:30", custom: false }
+        ],
+        dismissed: [],
+        accepted: [],
+        selectedDay: 0
+      };
+
+      let state = loadState();
+      let screen = state.onboarded ? "home" : "welcome";
+      let selectedHour = null;
+      let toastTimer;
+
+      function loadState() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+          return saved ? { ...structuredClone(defaultState), ...saved } : structuredClone(defaultState);
+        } catch { return structuredClone(defaultState); }
+      }
+      function saveState() {
+        try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+      }
+      function escapeHtml(value) {
+        return String(value ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+      }
+      function toast(message) {
+        const el = document.getElementById("toast");
+        el.textContent = message;
+        el.classList.add("show");
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => el.classList.remove("show"), 2600);
+      }
+      function setScreen(next) {
+        screen = next;
+        render();
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      }
+      function hourOf(time) { return Number((time || "12:00").split(":")[0]); }
+      function formatHour(hour) {
+        const h = ((hour + 24) % 24);
+        return `${String(h).padStart(2, "0")}:00`;
+      }
+      function levelFor(value) { return value >= 72 ? "High" : value >= 48 ? "Medium" : "Low"; }
+      function energyAt(hour, day = 0) {
+        // Simulated circadian curve: sleep inertia, a morning peak, midday dip,
+        // afternoon rebound, and a gradual evening wind-down.
+        const shift = [0, -3, 2, -6, 4, -2, 1][day] || 0;
+        const peaks = [
+          { x: 10.1 + shift * .08, amp: 38, width: 2.2 },
+          { x: 16.0 + shift * .1, amp: 24, width: 2.3 }
+        ];
+        let value = 24 + peaks.reduce((sum, p) => sum + p.amp * Math.exp(-Math.pow(hour - p.x, 2) / (2 * p.width * p.width)), 0);
+        value -= 14 * Math.exp(-Math.pow(hour - 13.2, 2) / 5);
+        value -= Math.max(0, hour - 19) * 4.5;
+        value += shift;
+        return Math.max(18, Math.min(96, Math.round(value)));
+      }
+      function currentEnergy() {
+        const currentHour = new Date().getHours();
+        return energyAt(Math.max(6, Math.min(23, currentHour)));
+      }
+      function friendlyDate() {
+        return new Intl.DateTimeFormat("en", { weekday: "long", month: "long", day: "numeric" }).format(new Date());
+      }
+      function greeting() {
+        const h = new Date().getHours();
+        return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
+      }
+      function iconFor(category) {
+        return ({ Study: "📚", Work: "💻", Exercise: "🏃", Rest: "🌿", Personal: "✨", "Deep work": "💻", Creative: "🎨" })[category] || "✦";
+      }
+      function sortedActivities() { return [...state.activities].sort((a, b) => a.time.localeCompare(b.time)); }
+
+      function render() {
+        const app = document.getElementById("app");
+        const nav = document.getElementById("navWrap");
+        nav.style.display = screen === "welcome" || screen === "onboarding" ? "none" : "block";
+        document.querySelectorAll(".nav-item").forEach(button => button.classList.toggle("active", button.dataset.go === screen));
+        if (screen === "welcome") app.innerHTML = welcomeView();
+        else if (screen === "onboarding") app.innerHTML = onboardingView();
+        else if (screen === "home") app.innerHTML = homeView();
+        else if (screen === "add") app.innerHTML = addView();
+        else if (screen === "forecast") app.innerHTML = forecastView();
+        else if (screen === "recommendations") app.innerHTML = recommendationsView();
+        else if (screen === "profile") app.innerHTML = profileView();
+        else app.innerHTML = homeView();
+      }
+
+      function welcomeView() {
+        return `<section class="screen welcome">
+          <div class="eyebrow">A little more in sync</div>
+          <h1>Make room for<br>your best hours.</h1>
+          <p class="subhead">A daily planner that learns your rhythm and helps you put the right things in the right moments.</p>
+          <div class="welcome-visual" aria-hidden="true"><div class="orbit"></div><div class="orbit two"></div><div class="pulse-core">✦</div></div>
+          <div class="welcome-points">
+            <div class="welcome-point"><span>◒</span>See your predicted energy and focus throughout the day</div>
+            <div class="welcome-point"><span>✧</span>Get activity suggestions shaped around your goals</div>
+            <div class="welcome-point"><span>♡</span>Build a routine that makes space for recovery, too</div>
+          </div>
+          <button class="primary-button" data-action="start-onboarding">Personalize my day&nbsp; →</button>
+          <div class="muted-small">A gentle guide, not another thing to keep up with.</div>
+        </section>`;
+      }
+
+      function choiceButtons(items, selected, group) {
+        return items.map(item => `<button type="button" class="choice ${selected.includes(item) ? "selected" : ""}" data-choice="${escapeHtml(item)}" data-group="${group}" aria-pressed="${selected.includes(item)}">${escapeHtml(item)}</button>`).join("");
+      }
+
+      function onboardingView() {
+        return `<section class="screen">
+          <div class="back-row"><button class="icon-button" data-action="back-welcome" aria-label="Go back">←</button><div><div class="eyebrow">Getting to know you</div><h1 style="font-size:25px;margin-top:3px">Your day, your way.</h1></div></div>
+          <p class="subhead">A few quick preferences help us shape a more personal starting point.</p>
+          <form id="onboardingForm" class="card form-card">
+            <div class="field"><label for="onboardName">What should we call you?</label><input id="onboardName" name="name" maxlength="24" placeholder="Your name" value="${escapeHtml(state.name)}" required></div>
+            <div class="field"><span class="field-label">What would you like more of?</span><div class="choice-grid" data-choice-group="goals">${choiceButtons(goals, state.goals, "goals")}</div></div>
+            <div class="two-col">
+              <div class="field"><label for="sleepStart">Usual bedtime</label><input id="sleepStart" name="sleepStart" type="time" value="${escapeHtml(state.sleepStart)}" required></div>
+              <div class="field"><label for="sleepEnd">Usual wake-up</label><input id="sleepEnd" name="sleepEnd" type="time" value="${escapeHtml(state.sleepEnd)}" required></div>
+            </div>
+            <div class="field"><span class="field-label">Activities you enjoy</span><div class="choice-grid" data-choice-group="preferred">${choiceButtons(types, state.preferred.map(t => types.find(x => x.endsWith(t)) || t), "preferred")}</div><div class="field-hint">Pick at least one — you can change this anytime.</div></div>
+            <button type="submit" class="primary-button">Build my day&nbsp; →</button>
+          </form>
+          <div class="muted-small">Your information stays in this browser for this demo.</div>
+        </section>`;
+      }
+
+      function homeView() {
+        const score = currentEnergy();
+        const level = levelFor(score);
+        const activities = sortedActivities();
+        return `<section class="screen">
+          <div class="eyebrow">${escapeHtml(friendlyDate())}</div>
+          <h1>${escapeHtml(greeting())}, ${escapeHtml(state.name)} <span aria-hidden="true">✦</span></h1>
+          <p class="subhead">Let's find a good rhythm for today.</p>
+          <div class="hero-card">
+            <div class="hero-top"><div><div class="eyebrow">Your energy right now</div><h2>${level === "High" ? "You're in a good flow." : level === "Medium" ? "A steady moment." : "Take it gently."}</h2><p>${level === "High" ? "A lovely window for focused or active work." : level === "Medium" ? "Good for manageable tasks and a little movement." : "Consider a softer task or a short recharge."}</p></div>
+              <div class="score-ring" style="--progress:${score}%"><div class="score-inner"><span class="score-number">${score}</span><span class="score-label">ENERGY</span></div></div>
+            </div>
+            <div class="hero-footer"><span class="pill">◉ Focus <strong>${Math.min(96, score + 3)}%</strong></span><span class="pill">✦ Best window <strong>9–11 AM</strong></span></div>
+          </div>
+          <div class="section-heading"><h2>Quick actions</h2></div>
+          <div class="quick-grid">
+            <button class="quick-action" data-go="add"><span class="quick-icon">＋</span><strong>Add an activity</strong><small>Make a little plan</small></button>
+            <button class="quick-action" data-go="forecast"><span class="quick-icon">◒</span><strong>Check my rhythm</strong><small>See your forecast</small></button>
+            <button class="quick-action" data-go="recommendations"><span class="quick-icon">✧</span><strong>Get ideas</strong><small>Made for your day</small></button>
+          </div>
+          <div class="section-heading"><h2>Today's plan</h2><button class="text-button" data-go="add">＋ Add new</button></div>
+          <div class="card schedule">${activities.length ? activities.map(activityRow).join("") : emptySchedule()}</div>
+          <div class="section-heading"><h2>Today's little insight</h2></div>
+          <div class="card insight-note"><span class="note-icon">✧</span><p>Your simulated focus tends to peak mid-morning. Try protecting <strong style="color:#e8e2ff">9–11 AM</strong> for your most meaningful task, then leave some breathing room after lunch.</p></div>
+        </section>`;
+      }
+
+      function activityRow(activity) {
+        const energy = energyAt(hourOf(activity.time));
+        const color = energy >= 72 ? "var(--green)" : energy >= 48 ? "var(--yellow)" : "var(--red)";
+        return `<div class="activity-row"><span class="activity-time">${escapeHtml(activity.time)}</span><span class="activity-dot" style="background:${color};color:${color}"></span><div class="activity-info"><strong>${iconFor(activity.category)} ${escapeHtml(activity.name)}</strong><small>${escapeHtml(activity.category)} · ${Number(activity.duration)} min · ${escapeHtml(activity.priority)} priority</small></div><span class="activity-tag">${energy}% energy</span></div>`;
+      }
+      function emptySchedule() {
+        return `<div class="empty-state"><span>☁️</span><p>Your day is open. Add an activity when you're ready.</p><button class="text-button" data-go="add">Add your first activity →</button></div>`;
+      }
+
+      function addView() {
+        return `<section class="screen">
+          <div class="back-row"><button class="icon-button" data-action="back" aria-label="Go back">←</button><div><div class="eyebrow">Make it yours</div><h1>Add activity</h1></div></div>
+          <p class="subhead">We'll add it to today's plan and show how it fits your predicted rhythm.</p>
+          <form id="activityForm" class="card form-card">
+            <div class="field"><label for="activityName">Activity name</label><input id="activityName" name="name" maxlength="42" placeholder="e.g. Prep for my exam" required></div>
+            <div class="two-col">
+              <div class="field"><label for="activityCategory">Category</label><select id="activityCategory" name="category">${categories.map(c => `<option>${c}</option>`).join("")}</select></div>
+              <div class="field"><label for="activityTime">Start time</label><input id="activityTime" name="time" type="time" value="10:00" required></div>
+            </div>
+            <div class="two-col">
+              <div class="field"><label for="activityDuration">Duration (minutes)</label><input id="activityDuration" name="duration" type="number" min="5" max="480" step="5" value="45" required></div>
+              <div class="field"><label for="activityPriority">Priority</label><select id="activityPriority" name="priority"><option>Low</option><option selected>Medium</option><option>High</option></select></div>
+            </div>
+            <div class="card insight-note" style="margin:0 0 16px;box-shadow:none"><span class="note-icon">◒</span><p id="addEnergyHint">Choose a time to see how it aligns with your simulated energy forecast.</p></div>
+            <button type="submit" class="primary-button">Save to today's plan</button>
+          </form>
+        </section>`;
+      }
+
+      function daysList() {
+        const today = new Date();
+        return Array.from({ length: 7 }, (_, i) => {
+          const d = new Date(today); d.setDate(today.getDate() + i);
+          return { short: i === 0 ? "Today" : new Intl.DateTimeFormat("en", { weekday: "short" }).format(d), date: d.getDate() };
+        });
+      }
+      function forecastView() {
+        const days = daysList();
+        const day = Math.max(0, Math.min(6, Number(state.selectedDay) || 0));
+        const vals = Array.from({ length: 18 }, (_, i) => ({ hour: i + 6, value: energyAt(i + 6, day) }));
+        const points = vals.map((v, i) => `${36 + i * (288 / 17)},${135 - v.value * 1.02}`).join(" ");
+        const path = vals.map((v, i) => `${i ? "L" : "M"}${36 + i * (288 / 17)} ${135 - v.value * 1.02}`).join(" ");
+        const area = `${path} L324 139 L36 139 Z`;
+        const chosen = selectedHour === null ? null : vals.find(v => v.hour === selectedHour);
+        const tooltip = chosen
+          ? `<strong style="color:#f5f3ff">${formatHour(chosen.hour)}</strong> · ${chosen.value}% energy · ${levelFor(chosen.value)} ${chosen.value >= 72 ? "— a good window for focused work or exercise." : chosen.value >= 48 ? "— a balanced time for everyday tasks." : "— try a gentle task or a short recharge."}`
+          : "Tap a point on the curve to explore your predicted energy and focus.";
+        return `<section class="screen">
+          <div class="eyebrow">Your personal rhythm</div><h1>Energy forecast</h1>
+          <p class="subhead">A simulated look at when your energy may rise and dip.</p>
+          <div class="day-picker" style="margin-top:17px">${days.map((d, i) => `<button class="day-button ${i === day ? "active" : ""}" data-day="${i}">${escapeHtml(d.short)}<strong>${d.date}</strong></button>`).join("")}</div>
+          <div class="card forecast-card">
+            <div class="chart-top"><div><h3>Energy &amp; focus</h3><p>Predicted hourly pattern · 6 AM – 11 PM</p></div><span class="activity-tag">${days[day].short}</span></div>
+            <div class="legend"><span><i style="background:var(--green)"></i>High</span><span><i style="background:var(--yellow)"></i>Medium</span><span><i style="background:var(--red)"></i>Low</span></div>
+            <svg class="chart" viewBox="0 0 360 170" role="img" aria-label="Interactive hourly energy forecast chart">
+              <defs><linearGradient id="areaFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stop-color="#a78bfa" stop-opacity=".34"/><stop offset="100%" stop-color="#a78bfa" stop-opacity=".01"/></linearGradient></defs>
+              ${[40,80,120].map(y => `<line class="grid-line" x1="30" x2="333" y1="${y}" y2="${y}"/>`).join("")}
+              <text x="0" y="43">90</text><text x="0" y="83">60</text><text x="0" y="123">30</text>
+              <path class="chart-area" d="${area}"/><path class="chart-line" d="${path}"/>
+              ${vals.map((v, i) => { const x = 36 + i * (288 / 17); const y = 135 - v.value * 1.02; const c = v.value >= 72 ? "#64dbb0" : v.value >= 48 ? "#ffc96c" : "#ff829c"; return `<circle class="chart-point" data-hour="${v.hour}" cx="${x}" cy="${y}" r="${selectedHour === v.hour ? 6 : 4}" fill="${c}"/>`; }).join("")}
+              ${[6,9,12,15,18,21,23].map(h => `<text class="axis-label" text-anchor="middle" x="${36 + (h - 6) * (288 / 17)}" y="159">${h > 12 ? h - 12 + "p" : h + "a"}</text>`).join("")}
+            </svg>
+            <div class="chart-tooltip" id="chartTooltip">${tooltip}</div>
+          </div>
+          <div class="card insight-note"><span class="note-icon">✧</span><p><strong style="color:#e8e2ff">Your pattern:</strong> The model expects a mid-morning lift, a softer patch after lunch, and a second opportunity for movement later in the afternoon. Your real experience may differ.</p></div>
+          <div class="section-heading"><h2>How to read this</h2></div>
+          <div class="card form-card" style="margin-top:0"><p style="font-size:11px;margin:0">Energy is estimated from a gentle daily rhythm, your usual sleep window, and a small day-to-day variation. This demo is illustrative—not a medical or scientifically validated prediction.</p></div>
+        </section>`;
+      }
+
+      function getRecommendations() {
+        const templates = [
+          { id: "rec-focus", name: "A focused study sprint", category: "Study", time: "09:30", duration: 50, icon: "📚", why: "Your predicted energy is near its morning high, and you said you'd like more focus." },
+          { id: "rec-walk", name: "A refreshing outdoor walk", category: "Exercise", time: "16:30", duration: 25, icon: "🏃", why: "A little movement fits your afternoon rebound and gives your attention a reset." },
+          { id: "rec-break", name: "A proper lunch break", category: "Rest", time: "12:45", duration: 35, icon: "🌿", why: "The forecast dips around midday. Protecting a real break may help your afternoon feel gentler." },
+          { id: "rec-create", name: "Make time for a creative task", category: "Personal", time: "10:30", duration: 40, icon: "🎨", why: "A high-energy window could be a lovely time to do something you've been putting off." }
+        ];
+        return templates.filter(r => !state.dismissed.includes(r.id) && !state.accepted.includes(r.id));
+      }
+      function recommendationsView() {
+        const recs = getRecommendations();
+        return `<section class="screen">
+          <div class="eyebrow">Thoughtful ideas, just for you</div><h1>Your next best move.</h1>
+          <p class="subhead">A few simulated suggestions based on your goals, preferences, and energy curve.</p>
+          ${recs.length ? recs.map(rec => `<article class="card recommendation">
+            <div class="rec-top"><div class="rec-title"><div class="rec-icon">${rec.icon}</div><div><h3>${escapeHtml(rec.name)}</h3><p>${escapeHtml(rec.time)} · ${rec.duration} min · ${escapeHtml(rec.category)}</p></div></div><span class="match">${Math.min(98, energyAt(hourOf(rec.time)) + 12)}% match</span></div>
+            <div class="reason">✧ &nbsp;${escapeHtml(rec.why)}</div>
+            <div class="rec-actions"><button class="secondary-button" data-recommend="${rec.id}" data-choice="dismiss">Not now</button><button class="primary-button" style="padding:10px" data-recommend="${rec.id}" data-choice="accept">Add to my day</button></div>
+          </article>`).join("") : `<div class="card empty-state" style="margin-top:19px"><span>✨</span><h3 style="margin-top:8px">You're all caught up</h3><p>You've explored today's suggestions. Check back later for a fresh set of ideas.</p><button class="secondary-button" style="margin-top:12px" data-action="refresh-recs">Refresh ideas</button></div>`}
+          <div class="card insight-note"><span class="note-icon">ⓘ</span><p>These ideas are generated by a simple local demo model. Accepting adds a suggestion to your schedule; dismissing hides it. Nothing is sent anywhere.</p></div>
+        </section>`;
+      }
+
+      function profileView() {
+        const done = state.activities.filter(a => a.priority === "High").length;
+        const bars = [66, 78, 55, 84, 72, 48, 69];
+        const dayNames = ["M", "T", "W", "T", "F", "S", "S"];
+        return `<section class="screen">
+          <div class="eyebrow">A little more about you</div><h1>Profile &amp; insights</h1>
+          <div class="profile-head"><div class="avatar">✦</div><div><h2>${escapeHtml(state.name)}</h2><p>Your personal rhythm, at a glance.</p></div></div>
+          <div class="section-heading" style="margin-top:17px"><h2>This week</h2><span class="activity-tag">DEMO DATA</span></div>
+          <div class="stats-grid">
+            <div class="card stat-card"><small>Planned activities</small><strong>${state.activities.length + 18}</strong><span>↗ finding your flow</span></div>
+            <div class="card stat-card"><small>High-priority tasks</small><strong>${done + 8}</strong><span>✦ one step at a time</span></div>
+          </div>
+          <div class="section-heading"><h2>Productivity rhythm</h2><span class="text-button">Last 7 days</span></div>
+          <div class="card form-card" style="margin-top:0"><div class="bar-chart">${bars.map((v, i) => `<div class="bar-item"><div class="bar" style="height:${v}%"></div><small>${dayNames[i]}</small></div>`).join("")}</div><p style="font-size:10px;margin:12px 0 0">A playful sample of your weekly focus pattern—not measured personal data.</p></div>
+          <div class="section-heading"><h2>Your preferences</h2><span class="inline-status" id="profileSaved"></span></div>
+          <form id="profileForm" class="card form-card" style="margin-top:0">
+            <div class="field"><label for="profileName">Name</label><input id="profileName" name="name" maxlength="24" value="${escapeHtml(state.name)}" required></div>
+            <div class="two-col">
+              <div class="field"><label for="profileSleepStart">Usual bedtime</label><input id="profileSleepStart" name="sleepStart" type="time" value="${escapeHtml(state.sleepStart)}" required></div>
+              <div class="field"><label for="profileSleepEnd">Usual wake-up</label><input id="profileSleepEnd" name="sleepEnd" type="time" value="${escapeHtml(state.sleepEnd)}" required></div>
+            </div>
+            <div class="field"><span class="field-label">Your goals</span><div class="choice-grid">${choiceButtons(goals, state.goals, "goals")}</div></div>
+            <div class="field"><span class="field-label">Preferred activities</span><div class="choice-grid">${choiceButtons(types, state.preferred.map(t => types.find(x => x.endsWith(t)) || t), "preferred")}</div></div>
+            <button class="primary-button" type="submit">Save preferences</button>
+          </form>
+          <div class="section-heading"><h2>Demo controls</h2></div>
+          <div class="card form-card" style="margin-top:0"><p style="font-size:11px;margin:0 0 13px">Reset the demo to its original sample schedule and preferences. Your data is stored only in this browser.</p><button class="danger-button" data-action="reset">Reset demo data</button></div>
+        </section>`;
+      }
+
+      function getSelected(group) {
+        return Array.from(document.querySelectorAll(`[data-group="${group}"].selected`)).map(button => button.dataset.choice);
+      }
+      function toggleChoice(button) {
+        const group = button.dataset.group;
+        if (!group) return;
+        const container = button.closest("[data-choice-group]") || button.parentElement;
+        if (container && container.dataset.choiceGroup) {
+          const maxOne = container.dataset.choiceGroup === "single";
+          if (maxOne) container.querySelectorAll(".choice").forEach(b => b.classList.remove("selected"));
+        }
+        button.classList.toggle("selected");
+        button.setAttribute("aria-pressed", String(button.classList.contains("selected")));
+      }
+
+      document.addEventListener("click", event => {
+        const navButton = event.target.closest("[data-go]");
+        if (navButton) { setScreen(navButton.dataset.go); return; }
+
+        const choice = event.target.closest(".choice");
+        if (choice) { toggleChoice(choice); return; }
+
+        const dayButton = event.target.closest("[data-day]");
+        if (dayButton) { state.selectedDay = Number(dayButton.dataset.day); saveState(); render(); return; }
+
+        const point = event.target.closest("[data-hour]");
+        if (point) { selectedHour = Number(point.dataset.hour); render(); return; }
+
+        const recButton = event.target.closest("[data-recommend]");
+        if (recButton) {
+          const recId = recButton.dataset.recommend;
+          if (recButton.dataset.choice === "dismiss") {
+            state.dismissed.push(recId);
+            saveState(); render(); toast("Suggestion dismissed. Your day, your call.");
+          } else {
+            const rec = {
+              "rec-focus": { name: "A focused study sprint", category: "Study", time: "09:30", duration: 50, priority: "High" },
+              "rec-walk": { name: "A refreshing outdoor walk", category: "Exercise", time: "16:30", duration: 25, priority: "Medium" },
+              "rec-break": { name: "A proper lunch break", category: "Rest", time: "12:45", duration: 35, priority: "Medium" },
+              "rec-create": { name: "Make time for a creative task", category: "Personal", time: "10:30", duration: 40, priority: "Medium" }
+            }[recId];
+            if (rec) state.activities.push({ ...rec, id: "accepted-" + Date.now(), custom: true });
+            state.accepted.push(recId);
+            saveState(); render(); toast("Added to today's plan ✨");
+          }
+          return;
+        }
+
+        const action = event.target.closest("[data-action]");
+        if (!action) return;
+        switch (action.dataset.action) {
+          case "start-onboarding": setScreen("onboarding"); break;
+          case "back-welcome": setScreen("welcome"); break;
+          case "back": setScreen("home"); break;
+          case "refresh-recs":
+            state.dismissed = []; state.accepted = []; saveState(); render(); toast("Fresh ideas are ready ✨"); break;
+          case "reset":
+            if (confirm("Reset all DayPulseAI demo data in this browser?")) {
+              state = structuredClone(defaultState); saveState(); setScreen("welcome"); toast("Demo reset. Welcome back!");
+            }
+            break;
+        }
+      });
+
+      document.addEventListener("input", event => {
+        if (event.target.id === "activityTime") {
+          const hour = hourOf(event.target.value);
+          const val = energyAt(hour);
+          const hint = document.getElementById("addEnergyHint");
+          if (hint) hint.innerHTML = `At <strong style="color:#f5f3ff">${escapeHtml(event.target.value)}</strong>, your simulated energy is <strong style="color:#c8b7ff">${val}% (${levelFor(val)})</strong>. ${val >= 72 ? "A promising time for focused work or movement." : val >= 48 ? "A balanced slot for an everyday activity." : "A gentle task or a restful activity may fit well."}`;
+        }
+      });
+
+      document.addEventListener("submit", event => {
+        event.preventDefault();
+        const form = event.target;
+        if (form.id === "onboardingForm") {
+          const data = new FormData(form);
+          const chosenGoals = getSelected("goals");
+          const chosenPreferred = getSelected("preferred");
+          if (!chosenGoals.length) { toast("Choose at least one goal to continue."); return; }
+          if (!chosenPreferred.length) { toast("Choose at least one activity type."); return; }
+          state.name = String(data.get("name")).trim();
+          state.sleepStart = data.get("sleepStart");
+          state.sleepEnd = data.get("sleepEnd");
+          state.goals = chosenGoals;
+          state.preferred = chosenPreferred.map(t => t.replace(/^[^ ]+ /, ""));
+          state.onboarded = true;
+          saveState(); setScreen("home"); toast(`Your day is ready, ${state.name} ✨`);
+        } else if (form.id === "activityForm") {
+          const data = new FormData(form);
+          const name = String(data.get("name")).trim();
+          const duration = Number(data.get("duration"));
+          const time = String(data.get("time"));
+          if (!name) { toast("Give your activity a name first."); return; }
+          if (!Number.isFinite(duration) || duration < 5 || duration > 480) { toast("Choose a duration between 5 and 480 minutes."); return; }
+          if (!time) { toast("Choose a start time."); return; }
+          state.activities.push({
+            id: "custom-" + Date.now(), name, category: data.get("category"), duration,
+            priority: data.get("priority"), time, custom: true
+          });
+          saveState(); setScreen("home"); toast("Activity added to today's plan ✓");
+        } else if (form.id === "profileForm") {
+          const data = new FormData(form);
+          const chosenGoals = getSelected("goals");
+          const chosenPreferred = getSelected("preferred");
+          if (!chosenGoals.length || !chosenPreferred.length) { toast("Keep at least one goal and activity type selected."); return; }
+          state.name = String(data.get("name")).trim();
+          state.sleepStart = data.get("sleepStart");
+          state.sleepEnd = data.get("sleepEnd");
+          state.goals = chosenGoals;
+          state.preferred = chosenPreferred.map(t => t.replace(/^[^ ]+ /, ""));
+          saveState();
+          const status = document.getElementById("profileSaved");
+          if (status) status.textContent = "Saved ✓";
+          toast("Preferences updated.");
+        }
+      });
+
+      document.getElementById("headerProfile").addEventListener("click", () => setScreen("profile"));
+      render();
+    })();
+  </script>
+</body>
+</html>
