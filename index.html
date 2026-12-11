@@ -150,6 +150,12 @@
     .profile-head p { font-size: 11px; margin: 4px 0 0; }
     .toast { position: fixed; z-index: 20; bottom: 95px; left: 50%; transform: translate(-50%, 12px); max-width: calc(100vw - 36px); border: 1px solid #ffffff1a; background: #27263a; color: #f4f0ff; padding: 12px 16px; border-radius: 14px; font-size: 11px; box-shadow: 0 12px 40px #0008; opacity: 0; pointer-events: none; transition: .22s; text-align: center; }
     .toast.show { opacity: 1; transform: translate(-50%, 0); }
+    .reminder-stack { position: fixed; z-index: 30; top: 14px; left: 50%; transform: translateX(-50%); width: min(calc(100vw - 28px), 460px); display: grid; gap: 9px; pointer-events: none; }
+    .reminder-notification { display: flex; align-items: flex-start; gap: 12px; padding: 14px; background: linear-gradient(145deg, rgba(38,35,63,.98), rgba(20,20,34,.98)); border: 1px solid #a78bfa66; border-radius: 17px; box-shadow: 0 14px 42px #0009; backdrop-filter: blur(16px); pointer-events: auto; animation: rise .2s ease both; }
+    .reminder-copy { flex: 1; min-width: 0; }
+    .reminder-copy strong { display: block; color: #f5f3ff; font-size: 12px; }
+    .reminder-copy p { margin: 5px 0 0; color: #c8c4dc; font-size: 11px; }
+    .reminder-dismiss { flex: 0 0 auto; border: 1px solid #a78bfa55; border-radius: 10px; padding: 7px 10px; background: #a78bfa1c; color: #e4dcff; font-size: 10px; font-weight: 700; cursor: pointer; }
     .welcome { padding-top: 20px; }
     .welcome-visual { position: relative; height: 190px; margin: 22px 0 23px; border-radius: 25px; overflow: hidden; background: radial-gradient(circle at 50% 50%, #785ce866, transparent 38%), linear-gradient(145deg,#201b3d,#172442); border: 1px solid #ffffff13; display: grid; place-items: center; }
     .orbit { position: absolute; width: 145px; height: 145px; border: 1px solid #c5b4ff38; border-radius: 50%; animation: spin 24s linear infinite; }
@@ -185,10 +191,13 @@
     </div>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
+  <div class="reminder-stack" id="reminderStack" aria-live="polite" aria-relevant="additions"></div>
   <script>
     (() => {
       const STORAGE_KEY = "daypulseai-demo-v1";
       const LEGACY_KEY = "daypulseai-v2";
+      const REMINDER_LEAD_MS = 10 * 60 * 1000;
+      const REMINDER_DELAY_TOLERANCE_MS = 30 * 1000;
       const categories = ["Study", "Work", "Exercise", "Rest", "Personal"];
       const goals = ["Focus more", "Feel balanced", "Move regularly", "Sleep better"];
       const types = ["📚 Study", "💻 Deep work", "🏃 Exercise", "🌿 Rest", "🎨 Creative"];
@@ -202,13 +211,15 @@
           { id: "a3", name: "Lunch & recharge", category: "Rest", duration: 45, priority: "Medium", time: "12:30", date: localToday(), custom: false, completed: false },
           { id: "a4", name: "Study sprint", category: "Study", duration: 60, priority: "High", time: "14:00", date: localToday(), custom: false, completed: false },
           { id: "a5", name: "Evening movement", category: "Exercise", duration: 35, priority: "Medium", time: "17:30", date: localToday(), custom: false, completed: false }
-        ], dismissed: [], accepted: [], selectedDay: 0, selectedDate: localToday(), editId: null
+        ], dismissed: [], accepted: [], sentReminders: [], activeReminders: [], selectedDay: 0, selectedDate: localToday(), editId: null
       };
 
       let state = loadState();
       let screen = state.onboarded ? "home" : "welcome";
       let selectedHour = null;
       let toastTimer;
+      let reminderTimer = null;
+      const nativeReminderNotifications = new Map();
 
       function loadState(){
         try {
@@ -218,12 +229,77 @@
           const merged = { ...structuredClone(defaultState), ...saved };
           merged.activities = (merged.activities || []).map(a => ({ ...a, date: a.date || localToday(), completed: !!a.completed }));
           merged.selectedDate = merged.selectedDate || localToday();
+          merged.sentReminders = Array.isArray(merged.sentReminders) ? merged.sentReminders.filter(key => typeof key === "string") : [];
+          merged.activeReminders = Array.isArray(merged.activeReminders) ? merged.activeReminders.filter(reminder => reminder && typeof reminder.key === "string" && typeof reminder.activityId === "string" && typeof reminder.name === "string" && typeof reminder.time === "string") : [];
           return merged;
         } catch { return structuredClone(defaultState); }
       }
       function saveState(){ try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {} }
       function escapeHtml(value){ return String(value ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c])); }
       function toast(message){ const el=document.getElementById("toast"); el.textContent=message; el.classList.add("show"); clearTimeout(toastTimer); toastTimer=setTimeout(()=>el.classList.remove("show"),2600); }
+      function activityStartAt(activity){
+        const [year,month,day]=String(activity.date).split("-").map(Number), [hour,minute]=String(activity.time).split(":").map(Number);
+        const start=new Date(year,month-1,day,hour,minute,0,0);
+        return Number.isNaN(start.getTime())?null:start.getTime();
+      }
+      function reminderKey(activity){ return `${activity.id}|${activity.date}|${activity.time}`; }
+      function showReminder(reminder){
+        const stack=document.getElementById("reminderStack"), card=document.createElement("section");
+        card.className="reminder-notification"; card.dataset.activityId=reminder.activityId; card.dataset.reminderKey=reminder.key; card.setAttribute("role","status");
+        card.innerHTML=`<div class="reminder-copy"><strong>${escapeHtml(`Upcoming Activity: ${reminder.name}`)}</strong><p>${escapeHtml(`Your activity starts in 10 minutes, at ${reminder.time}.`)}</p></div><button class="reminder-dismiss" type="button" data-dismiss-reminder="${escapeHtml(reminder.key)}" aria-label="Dismiss reminder for ${escapeHtml(reminder.name)}">Dismiss</button>`;
+        stack.appendChild(card);
+      }
+      function restoreReminderNotifications(){ state.activeReminders.forEach(showReminder); }
+      function dismissReminder(key){
+        state.activeReminders=state.activeReminders.filter(reminder=>reminder.key!==key);
+        document.querySelectorAll(".reminder-notification").forEach(card=>{if(card.dataset.reminderKey===key)card.remove();});
+        const native=nativeReminderNotifications.get(key); if(native){native.close();nativeReminderNotifications.delete(key);}
+        saveState();
+      }
+      function cancelActivityReminders(activityId){
+        const prefix=`${activityId}|`;
+        state.activeReminders=state.activeReminders.filter(reminder=>reminder.activityId!==activityId);
+        document.querySelectorAll(".reminder-notification").forEach(card=>{if(card.dataset.activityId===activityId)card.remove();});
+        for(const [key,native] of nativeReminderNotifications){if(key.startsWith(prefix)){native.close();nativeReminderNotifications.delete(key);}}
+      }
+      function requestNativeNotificationPermission(){
+        if(!window.isSecureContext||!("Notification" in window)||Notification.permission!=="default")return;
+        try { Notification.requestPermission().catch(error=>console.error("Unable to request notification permission:",error)); }
+        catch(error){console.error("Unable to request notification permission:",error);}
+      }
+      function showNativeReminder(reminder){
+        if(document.visibilityState==="visible"||!window.isSecureContext||!("Notification" in window)||Notification.permission!=="granted")return;
+        try {
+          const native=new Notification(`Upcoming Activity: ${reminder.name}`,{body:`Your activity starts in 10 minutes, at ${reminder.time}.`,tag:`daypulse-${reminder.key}`});
+          nativeReminderNotifications.set(reminder.key,native);
+          native.onclose=()=>nativeReminderNotifications.delete(reminder.key);
+          native.onclick=()=>{window.focus();native.close();};
+        } catch(error){console.error("Unable to show native activity reminder:",error);}
+      }
+      function checkActivityReminders(now=Date.now()){
+        let changed=false;
+        state.activities.forEach(activity=>{
+          if(activity.completed)return;
+          const startAt=activityStartAt(activity); if(startAt===null||startAt<=now)return;
+          const key=reminderKey(activity), reminderAt=startAt-REMINDER_LEAD_MS;
+          if(now<reminderAt||now-reminderAt>REMINDER_DELAY_TOLERANCE_MS||state.sentReminders.includes(key))return;
+          const reminder={key,activityId:activity.id,name:activity.name,time:activity.time};
+          state.sentReminders.push(key); state.activeReminders.push(reminder); changed=true;
+          showReminder(reminder); showNativeReminder(reminder);
+        });
+        if(changed)saveState();
+      }
+      function scheduleActivityReminders(){
+        clearTimeout(reminderTimer); checkActivityReminders();
+        const now=Date.now();
+        const nextAt=state.activities.reduce((earliest,activity)=>{
+          if(activity.completed)return earliest;
+          const startAt=activityStartAt(activity); if(startAt===null||startAt<=now)return earliest;
+          const key=reminderKey(activity), reminderAt=startAt-REMINDER_LEAD_MS;
+          return !state.sentReminders.includes(key)&&reminderAt>now?Math.min(earliest,reminderAt):earliest;
+        },Infinity);
+        if(Number.isFinite(nextAt))reminderTimer=setTimeout(scheduleActivityReminders,Math.min(nextAt-now,2147483647));
+      }
       function setScreen(next){ screen=next; render(); window.scrollTo({top:0,behavior:"smooth"}); }
       function minutes(time){ const [h,m]=(time||"12:00").split(":").map(Number); return h*60+m; }
       function formatHour(hour){ const h=((hour+24)%24); return `${String(h).padStart(2,"0")}:00`; }
@@ -309,11 +385,12 @@
         const dayButton=event.target.closest('[data-day]'); if(dayButton){ state.selectedDay=Number(dayButton.dataset.day);saveState();render();return; }
         const scheduleDate=event.target.closest('[data-schedule-date]'); if(scheduleDate){ state.selectedDate=scheduleDate.dataset.scheduleDate;saveState();render();return; }
         const point=event.target.closest('[data-hour]'); if(point){ selectedHour=Number(point.dataset.hour);render();return; }
+        const dismissReminderButton=event.target.closest('[data-dismiss-reminder]'); if(dismissReminderButton){dismissReminder(dismissReminderButton.dataset.dismissReminder);return;}
         const edit=event.target.closest('[data-edit]'); if(edit){ state.editId=edit.dataset.edit;setScreen('add');return; }
-        const del=event.target.closest('[data-delete]'); if(del){ const a=state.activities.find(x=>x.id===del.dataset.delete); if(a&&confirm(`Delete “${a.name}”?`)){state.activities=state.activities.filter(x=>x.id!==a.id);saveState();render();toast('Activity deleted');}return; }
-        const comp=event.target.closest('[data-complete]'); if(comp){ const a=state.activities.find(x=>x.id===comp.dataset.complete);if(a){a.completed=!a.completed;saveState();render();toast(a.completed?'Marked as completed ✓':'Moved back to pending');}return; }
+        const del=event.target.closest('[data-delete]'); if(del){ const a=state.activities.find(x=>x.id===del.dataset.delete); if(a&&confirm(`Delete “${a.name}”?`)){cancelActivityReminders(a.id);state.sentReminders=state.sentReminders.filter(key=>!key.startsWith(`${a.id}|`));state.activities=state.activities.filter(x=>x.id!==a.id);saveState();scheduleActivityReminders();render();toast('Activity deleted');}return; }
+        const comp=event.target.closest('[data-complete]'); if(comp){ const a=state.activities.find(x=>x.id===comp.dataset.complete);if(a){a.completed=!a.completed;if(a.completed)cancelActivityReminders(a.id);saveState();scheduleActivityReminders();render();toast(a.completed?'Marked as completed ✓':'Moved back to pending');}return; }
         const action=event.target.closest('[data-action]'); if(!action)return;
-        switch(action.dataset.action){ case 'start-onboarding':setScreen('onboarding');break; case 'back-welcome':setScreen('welcome');break; case 'back':state.editId=null;setScreen('home');break; case 'reset':if(confirm('Reset all DayPulseAI demo data in this browser?')){state=structuredClone(defaultState);saveState();setScreen('welcome');toast('Demo reset. Welcome back!');}break; }
+        switch(action.dataset.action){ case 'start-onboarding':setScreen('onboarding');break; case 'back-welcome':setScreen('welcome');break; case 'back':state.editId=null;setScreen('home');break; case 'reset':if(confirm('Reset all DayPulseAI demo data in this browser?')){state.activities.forEach(a=>cancelActivityReminders(a.id));state=structuredClone(defaultState);saveState();scheduleActivityReminders();setScreen('welcome');toast('Demo reset. Welcome back!');}break; }
       });
 
       document.addEventListener('input',event=>{ if(event.target.id==='activityTime'){ const hour=minutes(event.target.value)/60,val=energyAt(hour),hint=document.getElementById('addEnergyHint'); if(hint)hint.innerHTML=`At <strong style="color:#f5f3ff">${escapeHtml(event.target.value)}</strong>, your simulated energy is <strong style="color:#c8b7ff">${val}% (${levelFor(val)})</strong>. ${val>=72?'A promising time for focused work or movement.':val>=48?'A balanced slot for an everyday activity.':'A gentle task or a restful activity may fit well.'}`; } });
@@ -321,12 +398,16 @@
       document.addEventListener('submit',event=>{
         event.preventDefault(); const form=event.target;
         if(form.id==='onboardingForm'){ const data=new FormData(form), chosenGoals=getSelected('goals'),chosenPreferred=getSelected('preferred'); if(!chosenGoals.length){toast('Choose at least one goal to continue.');return;}if(!chosenPreferred.length){toast('Choose at least one activity type.');return;}state.name=String(data.get('name')).trim();state.sleepStart=data.get('sleepStart');state.sleepEnd=data.get('sleepEnd');state.goals=chosenGoals;state.preferred=chosenPreferred.map(t=>t.replace(/^[^ ]+ /,''));state.onboarded=true;saveState();setScreen('home');toast(`Your day is ready, ${state.name} ✨`); }
-        else if(form.id==='activityForm'){ const data=new FormData(form), item={id:state.editId||'custom-'+Date.now(),name:String(data.get('name')).trim(),category:data.get('category'),duration:Number(data.get('duration')),priority:data.get('priority'),time:data.get('time'),date:data.get('date'),custom:true,completed:state.editId?(state.activities.find(a=>a.id===state.editId)?.completed||false):false}; if(!item.name||!item.date||!item.time||!Number.isFinite(item.duration)||item.duration<5||item.duration>480){toast('Complete all activity details');return;} const bounds=scheduleBounds(item.date); if(activityAbsolute(item)<bounds.start||activityAbsolute(item)+item.duration>bounds.end){toast(`Choose a start time and duration within ${state.sleepEnd}–${state.sleepStart}`);return;}if(state.editId){state.activities=state.activities.map(a=>a.id===state.editId?item:a);state.editId=null;}else state.activities.push(item);state.selectedDate=item.date;saveState();setScreen('home');toast(state.editId?'Activity updated ✓':'Activity added ✓'); }
+        else if(form.id==='activityForm'){ const data=new FormData(form), item={id:state.editId||'custom-'+Date.now(),name:String(data.get('name')).trim(),category:data.get('category'),duration:Number(data.get('duration')),priority:data.get('priority'),time:data.get('time'),date:data.get('date'),custom:true,completed:state.editId?(state.activities.find(a=>a.id===state.editId)?.completed||false):false}; if(!item.name||!item.date||!item.time||!Number.isFinite(item.duration)||item.duration<5||item.duration>480){toast('Complete all activity details');return;} const bounds=scheduleBounds(item.date); if(activityAbsolute(item)<bounds.start||activityAbsolute(item)+item.duration>bounds.end){toast(`Choose a start time and duration within ${state.sleepEnd}–${state.sleepStart}`);return;}requestNativeNotificationPermission();if(state.editId){cancelActivityReminders(item.id);const key=reminderKey(item);state.sentReminders=state.sentReminders.filter(sent=>!sent.startsWith(`${item.id}|`)||sent===key);state.activities=state.activities.map(a=>a.id===state.editId?item:a);state.editId=null;}else state.activities.push(item);state.selectedDate=item.date;saveState();scheduleActivityReminders();setScreen('home');toast(state.editId?'Activity updated ✓':'Activity added ✓'); }
         else if(form.id==='profileForm'){ const data=new FormData(form),chosenGoals=getSelected('goals'),chosenPreferred=getSelected('preferred');if(!chosenGoals.length||!chosenPreferred.length){toast('Keep at least one goal and activity type selected.');return;}state.name=String(data.get('name')).trim();state.sleepStart=data.get('sleepStart');state.sleepEnd=data.get('sleepEnd');state.goals=chosenGoals;state.preferred=chosenPreferred.map(t=>t.replace(/^[^ ]+ /,''));saveState();const status=document.getElementById('profileSaved');if(status)status.textContent='Saved ✓';toast('Preferences updated.'); }
       });
 
       document.getElementById('headerProfile').addEventListener('click',()=>setScreen('profile'));
+      window.addEventListener('focus',scheduleActivityReminders);
+      document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleActivityReminders();});
       render();
+      restoreReminderNotifications();
+      scheduleActivityReminders();
     })();
   </script>
 </body>
