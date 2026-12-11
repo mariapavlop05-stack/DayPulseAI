@@ -156,6 +156,19 @@
     .reminder-copy strong { display: block; color: #f5f3ff; font-size: 12px; }
     .reminder-copy p { margin: 5px 0 0; color: #c8c4dc; font-size: 11px; }
     .reminder-dismiss { flex: 0 0 auto; border: 1px solid #a78bfa55; border-radius: 10px; padding: 7px 10px; background: #a78bfa1c; color: #e4dcff; font-size: 10px; font-weight: 700; cursor: pointer; }
+    .conflict-backdrop { position: fixed; z-index: 40; inset: 0; display: grid; place-items: center; padding: 20px; background: #080811d9; }
+    .conflict-backdrop[hidden] { display: none; }
+    .conflict-dialog { width: min(100%, 440px); max-height: calc(100vh - 40px); overflow-y: auto; padding: 22px; border: 1px solid #ffffff1a; border-radius: 22px; background: linear-gradient(145deg, #24233b, #141422); box-shadow: 0 24px 70px #000b; }
+    .conflict-dialog-heading { display: flex; align-items: center; gap: 11px; margin-bottom: 14px; }
+    .conflict-icon { width: 34px; height: 34px; display: grid; place-items: center; flex: 0 0 34px; border-radius: 11px; color: var(--yellow); background: #ffc96c18; font-size: 19px; }
+    .conflict-dialog h2 { font-size: 18px; }
+    .conflict-dialog p, .conflict-list { color: #c9c6d9; font-size: 12px; line-height: 1.55; }
+    .conflict-dialog p { margin: 0 0 12px; }
+    .conflict-list { display: grid; gap: 8px; margin: 0 0 14px; padding-left: 20px; }
+    .conflict-list strong { color: #f5f3ff; }
+    .conflict-new-activity { padding-top: 12px; border-top: 1px solid var(--line); }
+    .conflict-dialog-actions { display: flex; gap: 10px; margin-top: 18px; }
+    .conflict-dialog-actions > * { flex: 1; }
     .welcome { padding-top: 20px; }
     .welcome-visual { position: relative; height: 190px; margin: 22px 0 23px; border-radius: 25px; overflow: hidden; background: radial-gradient(circle at 50% 50%, #785ce866, transparent 38%), linear-gradient(145deg,#201b3d,#172442); border: 1px solid #ffffff13; display: grid; place-items: center; }
     .orbit { position: absolute; width: 145px; height: 145px; border: 1px solid #c5b4ff38; border-radius: 50%; animation: spin 24s linear infinite; }
@@ -192,6 +205,7 @@
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </div>
   <div class="reminder-stack" id="reminderStack" aria-live="polite" aria-relevant="additions"></div>
+  <div id="conflictDialog" class="conflict-backdrop" hidden></div>
   <script>
     (() => {
       const STORAGE_KEY = "daypulseai-demo-v1";
@@ -219,6 +233,8 @@
       let selectedHour = null;
       let toastTimer;
       let reminderTimer = null;
+      let pendingConflict = null;
+      let conflictReturnFocus = null;
       const nativeReminderNotifications = new Map();
 
       function loadState(){
@@ -241,6 +257,49 @@
         const [year,month,day]=String(activity.date).split("-").map(Number), [hour,minute]=String(activity.time).split(":").map(Number);
         const start=new Date(year,month-1,day,hour,minute,0,0);
         return Number.isNaN(start.getTime())?null:start.getTime();
+      }
+      function findActivityConflicts(activity,editId=null){
+        const start=activityStartAt(activity), duration=Number(activity.duration);
+        if(start===null||!Number.isFinite(duration)||duration<=0)return [];
+        const end=start+duration*60*1000;
+        return state.activities.filter(existing=>{
+          if(existing.id===editId)return false;
+          const existingStart=activityStartAt(existing), existingDuration=Number(existing.duration);
+          if(existingStart===null||!Number.isFinite(existingDuration)||existingDuration<=0)return false;
+          const existingEnd=existingStart+existingDuration*60*1000;
+          return existingStart<end&&start<existingEnd;
+        });
+      }
+      function formatActivityRange(activity){
+        const startAt=activityStartAt(activity), start=new Date(startAt), end=new Date(startAt+Number(activity.duration)*60*1000);
+        const formatDate=date=>new Intl.DateTimeFormat("en",{month:"short",day:"numeric",year:"numeric"}).format(date);
+        const formatTime=date=>`${String(date.getHours()).padStart(2,"0")}:${String(date.getMinutes()).padStart(2,"0")}`;
+        const startDate=formatDate(start), endDate=formatDate(end);
+        return `${startDate}, ${formatTime(start)} to ${endDate===startDate?"":`${endDate}, `}${formatTime(end)}`;
+      }
+      function saveActivity(item,editId){
+        requestNativeNotificationPermission();
+        if(editId){state.activities=state.activities.map(a=>a.id===editId?item:a);state.editId=null;}else state.activities.push(item);
+        state.selectedDate=item.date;saveState();scheduleActivityReminders();setScreen("home");toast(state.editId?'Activity updated ✓':'Activity added ✓');
+      }
+      function showConflictDialog(item,conflicts,editId){
+        pendingConflict={item,editId}; conflictReturnFocus=document.activeElement;
+        const dialog=document.getElementById("conflictDialog"), actionLabel=editId?"Save Anyway":"Add Anyway";
+        const conflictList=conflicts.map(activity=>`<li><strong>${escapeHtml(activity.name)}</strong> — ${escapeHtml(formatActivityRange(activity))}</li>`).join("");
+        const conflictNoun=conflicts.length===1?"activity above":"activities above";
+        dialog.innerHTML=`<section class="conflict-dialog" role="alertdialog" aria-modal="true" aria-labelledby="conflictDialogTitle" aria-describedby="conflictActivityList conflictDialogDescription" tabindex="-1"><div class="conflict-dialog-heading"><span class="conflict-icon" aria-hidden="true">⚠</span><h2 id="conflictDialogTitle">Scheduling Conflict</h2></div><p>These existing activities overlap with your new schedule:</p><ul class="conflict-list" id="conflictActivityList">${conflictList}</ul><p class="conflict-new-activity" id="conflictDialogDescription">Your new activity, <strong>${escapeHtml(item.name)}</strong>, is scheduled from ${escapeHtml(formatActivityRange(item))} and overlaps with the ${conflictNoun}. Would you like to continue?</p><div class="conflict-dialog-actions"><button type="button" class="secondary-button" data-conflict-action="cancel">Cancel</button><button type="button" class="primary-button" data-conflict-action="confirm">${actionLabel}</button></div></section>`;
+        dialog.hidden=false; dialog.querySelector(".conflict-dialog").focus();
+      }
+      function closeConflictDialog(restoreFocus=true){
+        const dialog=document.getElementById("conflictDialog"); dialog.hidden=true; dialog.innerHTML="";
+        pendingConflict=null;
+        if(restoreFocus&&conflictReturnFocus?.isConnected)conflictReturnFocus.focus();
+        conflictReturnFocus=null;
+      }
+      function handleConflictAction(action){
+        const pending=pendingConflict;
+        closeConflictDialog(action!=="confirm");
+        if(action==="confirm"&&pending)saveActivity(pending.item,pending.editId);
       }
       function reminderKey(activity){ return `${activity.id}|${activity.date}|${activity.time}`; }
       function showReminder(reminder){
@@ -380,6 +439,8 @@
       function toggleChoice(button){ const group=button.dataset.group;if(!group)return;button.classList.toggle('selected');button.setAttribute('aria-pressed',String(button.classList.contains('selected'))); }
 
       document.addEventListener('click',event=>{
+        const conflictAction=event.target.closest('[data-conflict-action]'); if(conflictAction){handleConflictAction(conflictAction.dataset.conflictAction);return;}
+        if(event.target.id==='conflictDialog'&&!event.target.hidden){closeConflictDialog();return;}
         const navButton=event.target.closest('[data-go]'); if(navButton){ state.editId=null; setScreen(navButton.dataset.go); return; }
         const choice=event.target.closest('.choice'); if(choice){ toggleChoice(choice); return; }
         const dayButton=event.target.closest('[data-day]'); if(dayButton){ state.selectedDay=Number(dayButton.dataset.day);saveState();render();return; }
@@ -398,10 +459,11 @@
       document.addEventListener('submit',event=>{
         event.preventDefault(); const form=event.target;
         if(form.id==='onboardingForm'){ const data=new FormData(form), chosenGoals=getSelected('goals'),chosenPreferred=getSelected('preferred'); if(!chosenGoals.length){toast('Choose at least one goal to continue.');return;}if(!chosenPreferred.length){toast('Choose at least one activity type.');return;}state.name=String(data.get('name')).trim();state.sleepStart=data.get('sleepStart');state.sleepEnd=data.get('sleepEnd');state.goals=chosenGoals;state.preferred=chosenPreferred.map(t=>t.replace(/^[^ ]+ /,''));state.onboarded=true;saveState();setScreen('home');toast(`Your day is ready, ${state.name} ✨`); }
-        else if(form.id==='activityForm'){ const data=new FormData(form), item={id:state.editId||'custom-'+Date.now(),name:String(data.get('name')).trim(),category:data.get('category'),duration:Number(data.get('duration')),priority:data.get('priority'),time:data.get('time'),date:data.get('date'),custom:true,completed:state.editId?(state.activities.find(a=>a.id===state.editId)?.completed||false):false}; if(!item.name||!item.date||!item.time||!Number.isFinite(item.duration)||item.duration<5||item.duration>480){toast('Complete all activity details');return;} const bounds=scheduleBounds(item.date); if(activityAbsolute(item)<bounds.start||activityAbsolute(item)+item.duration>bounds.end){toast(`Choose a start time and duration within ${state.sleepEnd}–${state.sleepStart}`);return;}requestNativeNotificationPermission();if(state.editId){cancelActivityReminders(item.id);const key=reminderKey(item);state.sentReminders=state.sentReminders.filter(sent=>!sent.startsWith(`${item.id}|`)||sent===key);state.activities=state.activities.map(a=>a.id===state.editId?item:a);state.editId=null;}else state.activities.push(item);state.selectedDate=item.date;saveState();scheduleActivityReminders();setScreen('home');toast(state.editId?'Activity updated ✓':'Activity added ✓'); }
+        else if(form.id==='activityForm'){ const data=new FormData(form), editId=state.editId, item={id:editId||'custom-'+Date.now(),name:String(data.get('name')).trim(),category:data.get('category'),duration:Number(data.get('duration')),priority:data.get('priority'),time:data.get('time'),date:data.get('date'),custom:true,completed:editId?(state.activities.find(a=>a.id===editId)?.completed||false):false}; if(!item.name||!item.date||!item.time||!Number.isFinite(item.duration)||item.duration<5||item.duration>480){toast('Complete all activity details');return;} const bounds=scheduleBounds(item.date); if(activityAbsolute(item)<bounds.start||activityAbsolute(item)+item.duration>bounds.end){toast(`Choose a start time and duration within ${state.sleepEnd}–${state.sleepStart}`);return;}const conflicts=findActivityConflicts(item,editId);if(conflicts.length){showConflictDialog(item,conflicts,editId);return;}saveActivity(item,editId); }
         else if(form.id==='profileForm'){ const data=new FormData(form),chosenGoals=getSelected('goals'),chosenPreferred=getSelected('preferred');if(!chosenGoals.length||!chosenPreferred.length){toast('Keep at least one goal and activity type selected.');return;}state.name=String(data.get('name')).trim();state.sleepStart=data.get('sleepStart');state.sleepEnd=data.get('sleepEnd');state.goals=chosenGoals;state.preferred=chosenPreferred.map(t=>t.replace(/^[^ ]+ /,''));saveState();const status=document.getElementById('profileSaved');if(status)status.textContent='Saved ✓';toast('Preferences updated.'); }
       });
 
+      document.addEventListener('keydown',event=>{if(event.key==='Escape'&&pendingConflict)closeConflictDialog();});
       document.getElementById('headerProfile').addEventListener('click',()=>setScreen('profile'));
       window.addEventListener('focus',scheduleActivityReminders);
       document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')scheduleActivityReminders();});
