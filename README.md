@@ -1,2 +1,9 @@
 # DayPulseAI
-An AI-powered mobile app that predicts daily energy levels and recommends personalized activities.
+DayPulseAI is an intelligent daily and multi-day activity planning application designed to help users organize their schedules around their personal energy rhythm and daily focus forecast. By combining time-aware smart scheduling, proactive conflict warnings, automated pre-activity reminders, and interactive visual analytics, DayPulseAI makes it effortless to align high-priority and everyday tasks with peak energy windows across multiple upcoming days.
++ Real-Time Energy & Focus Dashboard:Displays current simulated energy levels, focus percentage, optimal focus windows, and actionable daily insights tailored to help users balance deep work and recovery.
++ Multi-Day Forecast & Scheduling:Enables seamless planning and management of activities across a 7-day rolling timeline synchronized with a multi-day predicted energy forecast strip.
++ Time-Aware Smart Suggestions:Evaluates the current system clock and existing daily schedule to recommend valid upcoming time slots, automatically filtering out elapsed times of the day.
++ Non-Blocking Overlap Warnings:Detects scheduling conflicts when an activity is added to an already occupied time slot and displays a clear overlap warning banner—alerting the user while still allowing overlapping activities to be saved.
++ Automated Pre-Activity Reminders:Triggers timely notifications 10 minutes prior to the scheduled start time of each activity so users never miss an upcoming event.
++ Interactive Energy & Productivity Charts:Visualizes hourly energy curves High, Medium, Low zones and 7-day productivity trends with clean, legible axis labels and interactive data points.
++ Customizable Activities & User Preferences:Supports full activity customization (duration, priority levels, categories such as Study, Deep Work, Personal, Exercise, Rest, Creative) alongside personalized sleep schedules and focus goals.
